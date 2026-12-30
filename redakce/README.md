@@ -11,6 +11,13 @@ Samostatná aplikace v PHP a MySQL: veřejný web a administrace. Nesouvisí s J
 - **Role:** správce, šéfredaktor, redaktor, úřední deska, řešitel hlášení.
 - **Bezpečnost:** dvoufázové ověření (TOTP), omezení pokusů o přihlášení, CSRF, čištění HTML, CSP, soubory mimo veřejný adresář, odstranění EXIF z fotek, protokol činnosti.
 
+## Administrace
+
+- Editor s jednou hlavní akcí (uložit a publikovat / odeslat ke schválení), zkratkou Ctrl+S, lištou formátování, výběrem obrázku z náhledů a přetahováním příloh.
+- Chyba při ukládání se ukáže jako hláška, rozepsaný text zůstane na místě.
+- Přehled s úkoly, které čekají právě na vás; seznamy se záložkami podle stavu.
+- Světlý i tmavý režim, použitelné i na telefonu. Klávesa `/` skočí do hledání.
+
 ## Požadavky
 
 PHP 8.2+ (`pdo_mysql`, `gd`, `mbstring`, `fileinfo`, volitelně `exif`), MySQL 8.0+, Composer.
@@ -57,4 +64,4 @@ Sestavené soubory administrace jsou v repozitáři. Po změně `assets-src/admi
 
 ## Použité knihovny
 
-Vybrané podle katalogu [web-zdroje](https://github.com/alfLtm/web-zdroje): [Tabler](https://github.com/tabler/tabler), [Tiptap](https://github.com/ueberdosis/tiptap), [SortableJS](https://github.com/SortableJS/Sortable), [Chart.js](https://github.com/chartjs/Chart.js) (vše MIT). Na serveru [Symfony HtmlSanitizer](https://github.com/symfony/html-sanitizer) (MIT).
+Vybrané podle katalogu [web-zdroje](https://github.com/alfLtm/web-zdroje): [Tiptap](https://github.com/ueberdosis/tiptap), [SortableJS](https://github.com/SortableJS/Sortable), [Chart.js](https://github.com/chartjs/Chart.js), [Tabler Icons](https://github.com/tabler/tabler-icons) (vše MIT) a písmo [Inter](https://github.com/rsms/inter) (OFL-1.1). Na serveru [Symfony HtmlSanitizer](https://github.com/symfony/html-sanitizer) (MIT). Vzhled administrace je vlastní (`public/assets/css/admin.css`).

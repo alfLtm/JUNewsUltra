@@ -186,6 +186,22 @@ $clerk->post("/admin/polozka/$cancelled/stav", ['to' => 'published']);
 $clerk->post("/admin/polozka/$cancelled/stav", ['to' => 'archived']);
 check($row($cancelled)['status'] === 'archived' && $row($cancelled)['posted_at'] === null, 'cancelled notice is never posted');
 
+// One-step save and publish / submit
+$direct = $newId($admin->post('/admin/obsah/news/novy', $fields(['title' => 'Primo', 'then' => 'published'])));
+check($direct > 0 && $row($direct)['status'] === 'published', 'save and publish in one step');
+check($editor->post('/admin/obsah/news/novy', $fields(['title' => 'Obchazeni', 'then' => 'published']))['status'] === 422, 'editor cannot publish through the save button');
+check(!$db->value("SELECT 1 FROM content WHERE title = 'Obchazeni'"), 'and nothing is half saved');
+$sent = $newId($editor->post('/admin/obsah/news/novy', $fields(['title' => 'Ke schvaleni', 'then' => 'review'])));
+check($sent > 0 && $row($sent)['status'] === 'review', 'save and submit in one step');
+$admin->post("/admin/polozka/$sent/stav", ['to' => 'rejected', 'note' => 'Doplnte termin']);
+check($row($sent)['status'] === 'rejected' && (bool) $db->value("SELECT 1 FROM comments WHERE content_id = ? AND body = 'Doplnte termin'", [$sent]), 'return with a note');
+check(str_contains($admin->get('/admin/hledat?q=Primo')['body'], "/admin/polozka/$direct"), 'admin search');
+foreach (['/admin/obsah/news?stav=published&strana=99', '/admin/hlaseni?stav=new', '/admin/hledat?q=%25'] as $path) {
+    check($admin->get($path)['status'] === 200, "GET $path");
+}
+$admin->post("/admin/media/$media", ['alt' => 'Popis souboru']);
+check($db->value('SELECT alt FROM media WHERE id = ?', [$media]) === 'Popis souboru', 'alt text edit');
+
 // Events
 check($admin->post('/admin/obsah/event/novy', $fields(['title' => 'Bez data', 'start' => '', 'end' => '', 'place' => '']))['status'] === 422, 'event needs a start');
 

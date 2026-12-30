@@ -54,6 +54,7 @@ $routes = [
     ['GET|POST', '/admin/login', $admin->login(...)],
     ['POST', '/admin/logout', $admin->logout(...)],
     ['GET', '/admin', $admin->dashboard(...)],
+    ['GET', '/admin/hledat', $admin->search(...)],
     ['GET', "/admin/obsah/($types)", $admin->list(...)],
     ['GET|POST', "/admin/obsah/($types)/novy", $admin->create(...)],
     ['GET|POST', '/admin/polozka/(\d+)', $admin->edit(...)],
@@ -64,6 +65,7 @@ $routes = [
     ['POST', '/admin/polozka/(\d+)/zamek', $admin->lock(...)],
     ['GET', '/admin/nahled/(\d+)', $admin->preview(...)],
     ['GET|POST', '/admin/media', $admin->media(...)],
+    ['POST', '/admin/media/(\d+)', $admin->updateMedia(...)],
     ['POST', '/admin/media/(\d+)/smazat', $admin->deleteMedia(...)],
     ['POST', '/admin/upload', $admin->upload(...)],
     ['GET|POST', '/admin/kategorie', $admin->categories(...)],
@@ -102,6 +104,12 @@ try {
     if ($status === 500) {
         error_log((string) $e);
     }
+    $message = $status === 500 ? 'Došlo k chybě na serveru.' : $e->getMessage();
+    if (App::wantsJson()) {
+        http_response_code($status);
+        header('Content-Type: application/json');
+        exit(json_encode(['error' => $message]));
+    }
     $admin = str_starts_with($path, '/admin') && $app->auth->user();
-    $app->render($admin ? 'admin/error' : 'site/error', ['title' => 'Chyba', 'message' => $status === 500 ? 'Došlo k chybě na serveru.' : $e->getMessage()], $status);
+    $app->render($admin ? 'admin/error' : 'site/error', ['title' => 'Chyba', 'message' => $message], $status);
 }

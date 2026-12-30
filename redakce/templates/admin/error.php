@@ -1,2 +1,1 @@
-<div class="alert alert-danger" role="alert"><?= e($message) ?></div>
-<p><a class="btn" href="<?= e($app->url('/admin')) ?>" data-back>Zpět</a></p>
+<div class="card empty"><?= icon('alert-circle') ?><h3><?= e($message) ?></h3><a class="btn" href="<?= e($app->url('/admin')) ?>" data-back><?= icon('arrow-left') ?> Zpět</a></div>

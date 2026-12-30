@@ -63,8 +63,19 @@ final class App
         if ($flash !== '') {
             $_SESSION['flash'] = $flash;
         }
+        // The admin script submits forms itself, so that a validation error never throws away what was typed.
+        if (self::wantsJson()) {
+            header('Content-Type: application/json');
+            echo json_encode(['redirect' => $this->url($path)]);
+            exit;
+        }
         header('Location: ' . $this->url($path), true, 303);
         exit;
+    }
+
+    public static function wantsJson(): bool
+    {
+        return ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch';
     }
 
     public function csrf(): string

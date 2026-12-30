@@ -5,7 +5,8 @@
     "build": "node build.mjs"
   },
   "devDependencies": {
-    "@tabler/core": "^1.8.7",
+    "@fontsource-variable/inter": "^6.0.1",
+    "@tabler/icons": "^3.64.0",
     "@tiptap/core": "^3.35.3",
     "@tiptap/extension-image": "^3.35.3",
     "@tiptap/pm": "^3.35.3",

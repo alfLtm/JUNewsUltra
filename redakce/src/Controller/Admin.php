@@ -43,13 +43,23 @@ final class Admin
     public function dashboard(): void
     {
         $db = $this->app->db;
-        $types = array_values(array_filter(array_keys(Content::TYPES), fn ($t) => $this->app->auth->can($t)));
-        $review = $expiring = [];
+        $auth = $this->app->auth;
+        $types = array_values(array_filter(array_keys(Content::TYPES), $auth->can(...)));
+        $tasks = $recent = $expiring = [];
         if ($types) {
             $in = implode(',', array_fill(0, count($types), '?'));
-            $review = $db->all("SELECT c.id, c.title, c.type, u.name FROM content c JOIN users u ON u.id = c.author_id WHERE c.status = 'review' AND c.type IN ($in) ORDER BY c.updated_at", $types);
+            // Work waiting for a decision (for publishers), and my own drafts and returned items.
+            $publishable = array_values(array_filter($types, $auth->canPublish(...))) ?: [''];
+            $pin = implode(',', array_fill(0, count($publishable), '?'));
+            $tasks = $db->all(
+                "SELECT c.*, u.name FROM content c JOIN users u ON u.id = c.author_id WHERE (c.status = 'review' AND c.type IN ($pin)) "
+                . "OR (c.author_id = ? AND c.status IN ('draft', 'rejected') AND c.type IN ($in)) "
+                . "ORDER BY FIELD(c.status, 'review', 'rejected', 'draft'), c.updated_at DESC LIMIT 10",
+                [...$publishable, $auth->id(), ...$types]
+            );
+            $recent = $db->all("SELECT * FROM content WHERE author_id = ? AND type IN ($in) ORDER BY updated_at DESC LIMIT 5", [$auth->id(), ...$types]);
         }
-        if ($this->app->auth->can('notice')) {
+        if ($auth->can('notice')) {
             $expiring = $db->all(
                 "SELECT id, title, unpublish_at FROM content WHERE type = 'notice' AND status = 'published' AND unpublish_at BETWEEN ? AND ? ORDER BY unpublish_at",
                 [now(), date('Y-m-d H:i:s', time() + 7 * 86400)]
@@ -61,36 +71,60 @@ final class Admin
             $day = date('Y-m-d', strtotime("-$i days"));
             $series[date('j. n.', strtotime($day))] = (int) ($hits[$day] ?? 0);
         }
-        $this->app->render('admin/dashboard', [
-            'title' => 'Přehled', 'review' => $review, 'expiring' => $expiring, 'series' => $series,
-            'counts' => [
-                'Publikované aktuality' => $db->value("SELECT COUNT(*) FROM content WHERE type = 'news' AND status = 'published'"),
-                'Na úřední desce' => $db->value('SELECT COUNT(*) FROM content c WHERE c.type = \'notice\' AND ' . Content::VISIBLE, [now(), now()]),
-                'Ke schválení' => count($review),
-                'Nová hlášení' => $db->value("SELECT COUNT(*) FROM reports WHERE status = 'new'"),
-            ],
-        ]);
+        $stats = [];
+        if ($auth->can('news')) {
+            $stats[] = ['Publikované aktuality', $db->value("SELECT COUNT(*) FROM content WHERE type = 'news' AND status = 'published'"), 'news', '/admin/obsah/news?stav=published', ''];
+        }
+        if ($auth->can('notice')) {
+            $stats[] = ['Na úřední desce', $db->value("SELECT COUNT(*) FROM content c WHERE c.type = 'notice' AND " . Content::VISIBLE, [now(), now()]), 'clipboard-text', '/admin/obsah/notice?stav=published', 'ok'];
+        }
+        if ($auth->can('publish')) {
+            $stats[] = ['Čeká na schválení', $db->value("SELECT COUNT(*) FROM content WHERE status = 'review'"), 'clock', null, 'warn'];
+        }
+        if ($auth->can('reports')) {
+            $stats[] = ['Nová hlášení', $db->value("SELECT COUNT(*) FROM reports WHERE status = 'new'"), 'message-report', '/admin/hlaseni?stav=new', 'danger'];
+        }
+        $this->app->render('admin/dashboard', ['title' => 'Přehled'] + compact('tasks', 'recent', 'expiring', 'series', 'stats'));
     }
 
     public function list(string $type): void
     {
         $this->app->auth->require($type);
+        $this->listing($type, [$type]);
+    }
+
+    public function search(): void
+    {
+        $this->listing(null, array_values(array_filter(array_keys(Content::TYPES), $this->app->auth->can(...))) ?: ['']);
+    }
+
+    private function listing(?string $type, array $types): void
+    {
+        $db = $this->app->db;
         $status = input('stav', $_GET);
+        $status = isset(Content::STATUSES[$status]) ? $status : '';
         $query = mb_substr(input('q', $_GET), 0, 100);
-        $where = 'c.type = ?';
-        $args = [$type];
-        if (isset(Content::STATUSES[$status])) {
-            $where .= ' AND c.status = ?';
-            $args[] = $status;
-        }
+        $where = 'c.type IN (' . implode(',', array_fill(0, count($types), '?')) . ')';
+        $args = $types;
         if ($query !== '') {
             $where .= ' AND c.title LIKE ?';
             $args[] = '%' . addcslashes($query, '%_\\') . '%';
         }
+        $counts = array_column($db->all("SELECT c.status, COUNT(*) AS n FROM content c WHERE $where GROUP BY c.status", $args), 'n', 'status');
+        if ($status !== '') {
+            $where .= ' AND c.status = ?';
+            $args[] = $status;
+        }
+        $total = (int) ($status === '' ? array_sum($counts) : ($counts[$status] ?? 0));
+        $pages = max(1, (int) ceil($total / 25));
+        $page = max(1, min($pages, (int) input('strana', $_GET)));
         $this->app->render('admin/list', [
-            'title' => Content::TYPES[$type]['label'], 'type' => $type, 'status' => $status, 'query' => $query,
-            'items' => $this->app->db->all("SELECT c.*, u.name AS author FROM content c JOIN users u ON u.id = c.author_id WHERE $where ORDER BY c.updated_at DESC LIMIT 200", $args),
-        ]);
+            'title' => $type ? Content::TYPES[$type]['label'] : 'Hledání',
+            'items' => $db->all(
+                "SELECT c.*, u.name AS author, k.name AS category FROM content c JOIN users u ON u.id = c.author_id LEFT JOIN categories k ON k.id = c.category_id WHERE $where ORDER BY c.updated_at DESC, c.id DESC LIMIT 25 OFFSET ?",
+                [...$args, ($page - 1) * 25]
+            ),
+        ] + compact('type', 'status', 'query', 'counts', 'total', 'page', 'pages'));
     }
 
     public function create(string $type): void
@@ -144,7 +178,8 @@ final class Admin
             'meta' => $meta, 'version' => (int) input('version'),
         ];
 
-        $saved = $this->app->db->transaction(function () use ($id, $type, $data) {
+        $then = input('then');
+        $saved = $this->app->db->transaction(function () use ($id, $type, $data, $then) {
             $saved = $this->app->content->save($id, $type, $data, $this->app->auth->id());
             $keep = array_map('intval', (array) ($_POST['attachments'] ?? []));
             $this->app->db->run('DELETE FROM attachments WHERE content_id = ?', [$saved]);
@@ -160,10 +195,23 @@ final class Admin
                 $this->app->db->insert('attachments', ['content_id' => $saved, 'media_id' => $mediaId]);
             }
 
+            // "Publish" and "send for approval" save first, so nothing typed is left behind; both succeed or neither does.
+            if (in_array($then, ['review', 'published'], true)) {
+                $this->app->content->transition($saved, $then, $this->app->auth);
+            }
+
             return $saved;
         });
         $this->app->log('uložení', "$type #$saved", $data['title']);
-        $this->app->redirect("/admin/polozka/$saved", 'Uloženo.');
+        $message = match ($then) {
+            'published' => 'Uloženo a publikováno.',
+            'review' => 'Uloženo a odesláno ke schválení.',
+            default => 'Uloženo.',
+        };
+        if (in_array($then, ['review', 'published'], true)) {
+            $this->app->log('stav: ' . Content::STATUSES[$then], "$type #$saved", $data['title']);
+        }
+        $this->app->redirect("/admin/polozka/$saved", $message);
     }
 
     private function form(array $item): void
@@ -174,6 +222,7 @@ final class Admin
         $this->app->render('admin/edit', [
             'title' => $id ? $item['title'] : 'Nová položka: ' . Content::TYPES[$item['type']]['label'],
             'item' => $item,
+            'navType' => $item['type'],
             'sealed' => Content::isSealed($item),
             'editable' => !$id || $this->app->auth->canEdit($item),
             'lockedBy' => $locked,
@@ -191,6 +240,10 @@ final class Admin
         $item = $this->item($id);
         $to = input('to');
         $this->app->content->transition((int) $id, $to, $this->app->auth);
+        $note = mb_substr(input('note'), 0, 2000);
+        if ($note !== '') {
+            $this->app->db->insert('comments', ['content_id' => (int) $id, 'user_id' => $this->app->auth->id(), 'body' => $note, 'created_at' => now()]);
+        }
         $this->app->log('stav: ' . (Content::STATUSES[$to] ?? $to), "{$item['type']} #$id", $item['title']);
         $this->app->redirect("/admin/polozka/$id", 'Stav změněn: ' . Content::STATUSES[$to]);
     }
@@ -261,7 +314,15 @@ final class Admin
         $this->app->auth->require('media');
         header('Content-Type: application/json');
         $id = $this->app->media->store($_FILES['file'] ?? [], input('alt'), $this->app->auth->id(), true);
-        echo json_encode(['url' => $this->app->url("/soubor/$id")]);
+        echo json_encode(['id' => $id, 'url' => $this->app->url("/soubor/$id")]);
+    }
+
+    public function updateMedia(string $id): void
+    {
+        $this->app->auth->require('media');
+        $this->app->db->run('UPDATE media SET alt = ? WHERE id = ? AND id NOT IN (SELECT photo_id FROM reports WHERE photo_id IS NOT NULL)', [mb_substr(input('alt'), 0, 300), (int) $id]);
+        $this->app->log('popis souboru', "#$id");
+        $this->app->redirect('/admin/media', 'Popis uložen.');
     }
 
     public function deleteMedia(string $id): void
@@ -322,9 +383,13 @@ final class Admin
                 $db->insert('menu', ['label' => $label, 'url' => $url, 'position' => (int) $db->value('SELECT COALESCE(MAX(position), 0) + 1 FROM menu')]);
             }
             $this->app->log('úprava menu');
-            $this->app->redirect('/admin/menu', 'Uloženo.');
+            $this->app->redirect('/admin/menu', isset($_POST['order']) ? '' : 'Uloženo.');
         }
-        $this->app->render('admin/menu', ['title' => 'Menu webu', 'items' => $db->all('SELECT * FROM menu ORDER BY position, id')]);
+        $this->app->render('admin/menu', [
+            'title' => 'Menu webu',
+            'items' => $db->all('SELECT * FROM menu ORDER BY position, id'),
+            'pages' => $db->all("SELECT title, slug FROM content WHERE type = 'page' AND status = 'published' ORDER BY title"),
+        ]);
     }
 
     public function alerts(): void
@@ -360,9 +425,18 @@ final class Admin
             $this->app->log('hlášení: ' . Site::REPORT_STATUSES[$status], "#$id");
             $this->app->redirect('/admin/hlaseni', 'Uloženo.');
         }
-        $this->app->render('admin/reports', ['title' => 'Hlášení závad', 'items' => $this->app->db->all(
-            "SELECT * FROM reports ORDER BY FIELD(status, 'new', 'progress', 'done', 'declined'), id DESC LIMIT 200"
-        )]);
+        $db = $this->app->db;
+        $status = input('stav', $_GET);
+        $status = isset(Site::REPORT_STATUSES[$status]) ? $status : '';
+        $this->app->render('admin/reports', [
+            'title' => 'Hlášení závad',
+            'status' => $status,
+            'counts' => array_column($db->all('SELECT status, COUNT(*) AS n FROM reports GROUP BY status'), 'n', 'status'),
+            'items' => $db->all(
+                "SELECT * FROM reports WHERE ? IN ('', status) ORDER BY FIELD(status, 'new', 'progress', 'done', 'declined'), id DESC LIMIT 200",
+                [$status]
+            ),
+        ]);
     }
 
     public function users(): void
