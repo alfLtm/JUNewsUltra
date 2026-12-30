@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ukázka: Embla Carousel a Floating UI</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --fg:#1b1f24; --muted:#667; --line:#dde1e7; --accent:#1d5fd1; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#14171b; --card:#1d2127; --fg:#e8eaee; --muted:#9aa3b0; --line:#313740; --accent:#79a8ff; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.5 system-ui,sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width:860px; margin:0 auto; padding:24px 16px 120px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin:16px 0; }
+  h2 { margin:0; font-size:18px; } p { margin:4px 0 12px; color:var(--muted); }
+  button { font:inherit; color:var(--fg); background:var(--card); border:1px solid var(--line); border-radius:8px; padding:6px 14px; cursor:pointer; }
+  button[aria-current="true"], button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+  .embla { overflow:hidden; }
+  .track { display:flex; margin-left:-12px; touch-action:pan-y pinch-zoom; }
+  .slide { flex:0 0 100%; min-width:0; padding-left:12px; }
+  .multi .slide { flex-basis:80%; }
+  @media (min-width:600px) { .multi .slide { flex-basis:33.333%; } }
+  .vertical .embla { height:180px; }
+  .vertical .track { flex-direction:column; height:100%; margin:-12px 0 0; touch-action:pan-x pinch-zoom; }
+  .vertical .slide { flex-basis:50%; min-height:0; padding:12px 0 0; }
+  .news { height:100%; min-height:72px; border-radius:10px; padding:16px; display:flex; flex-direction:column; justify-content:flex-end; color:#fff; font-weight:600; }
+  .big .news { min-height:240px; font-size:22px; }
+  .multi .news { min-height:150px; }
+  .news small { font-weight:400; opacity:.85; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; align-items:center; }
+  .thumbs { margin-top:8px; } .thumbs .slide { flex:0 0 22%; } .thumbs button { width:100%; }
+  .float { position:absolute; top:0; left:0; z-index:10; display:none; max-width:260px; background:var(--fg); color:var(--bg); border-radius:8px; padding:8px 12px; font-size:14px; }
+  .arrow { position:absolute; width:8px; height:8px; background:var(--fg); transform:rotate(45deg); }
+  .menu { background:var(--card); color:var(--fg); border:1px solid var(--line); box-shadow:0 8px 24px #0003; overflow:auto; padding:4px; }
+  .menu button { display:block; width:100%; text-align:left; border:0; }
+  .tips { display:flex; gap:8px; flex-wrap:wrap; justify-content:space-between; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Embla Carousel a Floating UI</h1>
+  <p>Obojí bez Reactu. Karusely jdou táhnout myší i prstem.</p>
+
+  <section id="basic"><h2>1. Hlavní zprávy</h2><p>Šipky, tečky, nekonečná smyčka, automatické přehrávání.</p>
+    <div class="embla big"><div class="track"></div></div>
+    <div class="bar"><button data-prev aria-label="Předchozí">←</button><button data-next aria-label="Další">→</button><span data-dots class="bar" style="margin:0"></span><button data-play aria-pressed="false">Přehrávat</button></div>
+  </section>
+
+  <section id="multi"><h2>2. Více článků vedle sebe</h2><p>Na počítači tři, na mobilu jeden a kousek dalšího.</p>
+    <div class="multi"><div class="embla"><div class="track"></div></div></div>
+  </section>
+
+  <section id="thumb"><h2>3. Galerie s náhledy</h2><p>Dva propojené karusely.</p>
+    <div class="embla big main"><div class="track"></div></div>
+    <div class="embla thumbs"><div class="track"></div></div>
+  </section>
+
+  <section id="vert" class="vertical"><h2>4. Svislý seznam</h2><p>Například do bočního sloupce.</p>
+    <div class="embla"><div class="track"></div></div>
+    <div class="bar"><button data-prev aria-label="Nahoru">↑</button><button data-next aria-label="Dolů">↓</button></div>
+  </section>
+
+  <section><h2>5. Tooltipy</h2><p>Najeďte myší nebo klávesnicí. Když se nevejdou, samy se překlopí a posunou.</p>
+    <div class="tips">
+      <button data-tip="top" data-text="Publikováno 30. 12., 1 284 zobrazení">Nahoře</button>
+      <button data-tip="bottom" data-text="Hodnocení 4,5 z 5">Dole</button>
+      <button data-tip="right" data-text="Tooltip u okraje se překlopí na druhou stranu, aby zůstal vidět.">Vpravo</button>
+    </div>
+    <div class="float" id="tip" role="tooltip"><span></span><div class="arrow"></div></div>
+  </section>
+
+  <section><h2>6. Rozbalovací nabídka</h2><p>Výška se přizpůsobí místu na obrazovce. Zavře se klávesou Esc nebo kliknutím mimo.</p>
+    <button id="menuBtn" aria-expanded="false">Vyberte rubriku ▾</button>
+    <div class="float menu" id="menu"></div>
+  </section>
+</main>
+
+<script src="vendor/embla-carousel.umd.js"></script>
+<script src="vendor/embla-carousel-autoplay.umd.js"></script>
+<script src="vendor/floating-ui.core.umd.min.js"></script>
+<script src="vendor/floating-ui.dom.umd.min.js"></script>
+<script>
+(() => {
+  const titles = ['Město otevřelo nové nábřeží','Knihovna prodlužuje o víkendu','Fotbalisté vyhráli derby','Zimní trhy lákají rodiny','Škola má nové hřiště','Cyklostezka vede až k lesu'];
+  const slide = (t, i) => `<div class="slide"><div class="news" style="background:linear-gradient(135deg,hsl(${i*57} 55% 42%),hsl(${i*57+50} 60% 26%))">${t}<small>Ukázkový článek ${i+1}</small></div></div>`;
+  const $ = (s, r = document) => r.querySelector(s);
+  document.querySelectorAll('section .embla:not(.thumbs) .track').forEach(t => t.innerHTML = titles.map(slide).join(''));
+
+  // 1: arrows, dots, autoplay
+  const basic = $('#basic');
+  const auto = EmblaCarouselAutoplay({ delay: 2500, playOnInit: false, stopOnInteraction: false });
+  const a = EmblaCarousel($('.embla', basic), { loop: true }, [auto]);
+  const dots = a.scrollSnapList().map((_, i) => {
+    const b = document.createElement('button');
+    b.textContent = i + 1; b.onclick = () => a.scrollTo(i);
+    $('[data-dots]', basic).append(b); return b;
+  });
+  const mark = () => dots.forEach((d, i) => d.setAttribute('aria-current', i === a.selectedScrollSnap()));
+  a.on('select', mark); mark();
+  $('[data-prev]', basic).onclick = () => a.scrollPrev();
+  $('[data-next]', basic).onclick = () => a.scrollNext();
+  const play = $('[data-play]', basic);
+  play.onclick = () => auto.isPlaying() ? auto.stop() : auto.play();
+  a.on('autoplay:play', () => play.setAttribute('aria-pressed', true));
+  a.on('autoplay:stop', () => play.setAttribute('aria-pressed', false));
+
+  // 2: multiple per view
+  EmblaCarousel($('#multi .embla'), { align: 'start' });
+
+  // 3: thumbnails
+  const main = EmblaCarousel($('#thumb .main'));
+  const thumbsEl = $('#thumb .thumbs');
+  $('.track', thumbsEl).innerHTML = titles.map((_, i) => `<div class="slide"><button>${i+1}</button></div>`).join('');
+  const thumbs = EmblaCarousel(thumbsEl, { containScroll: 'keepSnaps', dragFree: true });
+  const btns = [...thumbsEl.querySelectorAll('button')];
+  btns.forEach((b, i) => b.onclick = () => main.scrollTo(i));
+  const sync = () => { const s = main.selectedScrollSnap(); thumbs.scrollTo(s); btns.forEach((b, i) => b.setAttribute('aria-current', i === s)); };
+  main.on('select', sync); sync();
+
+  // 4: vertical
+  const v = EmblaCarousel($('#vert .embla'), { axis: 'y', loop: true, align: 'start' });
+  $('#vert [data-prev]').onclick = () => v.scrollPrev();
+  $('#vert [data-next]').onclick = () => v.scrollNext();
+
+  // 5: tooltips
+  const { computePosition, autoUpdate, offset, flip, shift, size, arrow } = FloatingUIDOM;
+  const tip = $('#tip'), arrowEl = $('.arrow', tip);
+  let stopTip;
+  const hideTip = () => { stopTip?.(); tip.style.display = 'none'; };
+  document.querySelectorAll('[data-tip]').forEach(ref => {
+    const show = () => {
+      hideTip();
+      $('span', tip).textContent = ref.dataset.text; tip.style.display = 'block';
+      ref.setAttribute('aria-describedby', 'tip');
+      stopTip = autoUpdate(ref, tip, () => computePosition(ref, tip, {
+        placement: ref.dataset.tip,
+        middleware: [offset(8), flip(), shift({ padding: 8 }), arrow({ element: arrowEl })],
+      }).then(({ x, y, placement, middlewareData }) => {
+        Object.assign(tip.style, { left: x + 'px', top: y + 'px' });
+        const side = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' }[placement.split('-')[0]];
+        const { x: ax, y: ay } = middlewareData.arrow;
+        Object.assign(arrowEl.style, { left: ax != null ? ax + 'px' : '', top: ay != null ? ay + 'px' : '', right: '', bottom: '', [side]: '-4px' });
+      }));
+    };
+    ref.onmouseenter = ref.onfocus = show;
+    ref.onmouseleave = ref.onblur = hideTip;
+  });
+
+  // 6: dropdown
+  const menu = $('#menu'), menuBtn = $('#menuBtn');
+  let stopMenu;
+  const close = () => { stopMenu?.(); menu.style.display = 'none'; menuBtn.setAttribute('aria-expanded', false); };
+  ['Zprávy','Sport','Kultura','Školství','Doprava','Zdraví','Počasí','Inzerce','Kontakty'].forEach(n => {
+    const b = document.createElement('button');
+    b.textContent = n; b.onclick = () => { menuBtn.textContent = n + ' ▾'; close(); menuBtn.focus(); };
+    menu.append(b);
+  });
+  menuBtn.onclick = () => {
+    if (menu.style.display === 'block') return close();
+    menu.style.display = 'block'; menuBtn.setAttribute('aria-expanded', true);
+    stopMenu = autoUpdate(menuBtn, menu, () => computePosition(menuBtn, menu, {
+      placement: 'bottom-start',
+      middleware: [offset(6), flip(), shift({ padding: 8 }), size({ padding: 8,
+        apply: ({ availableHeight, rects }) => Object.assign(menu.style, { maxHeight: Math.max(120, availableHeight) + 'px', width: Math.max(200, rects.reference.width) + 'px' }) })],
+    }).then(({ x, y }) => Object.assign(menu.style, { left: x + 'px', top: y + 'px' })));
+  };
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { close(); hideTip(); } });
+  document.addEventListener('pointerdown', e => { if (!menu.contains(e.target) && e.target !== menuBtn) close(); });
+})();
+</script>
+</body>
+</html>
