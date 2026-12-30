@@ -1,0 +1,5 @@
+/vendor/
+/assets-src/node_modules/
+/storage/*
+!/storage/.htaccess
+/config.php

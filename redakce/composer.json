@@ -1,0 +1,16 @@
+{
+  "name": "junewsultra/redakce",
+  "description": "Redakční systém pro web města",
+  "type": "project",
+  "license": "GPL-3.0-or-later",
+  "require": {
+    "php": ">=8.2",
+    "ext-pdo_sqlite": "*",
+    "ext-gd": "*",
+    "ext-mbstring": "*",
+    "ext-fileinfo": "*",
+    "symfony/html-sanitizer": "^7.0"
+  },
+  "autoload": { "psr-4": { "Redakce\\": "src/" }, "files": ["src/helpers.php"] },
+  "config": { "platform": { "php": "8.2.0" } }
+}
